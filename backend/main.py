@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 from contextlib import asynccontextmanager
 from pathlib import Path
 import httpx
@@ -6,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from config import ALLOWED_ORIGIN, BOT_USERNAME, CONTROL_BOT_TOKEN, APP_URL
+from config import ALLOWED_ORIGIN, BOT_USERNAME, CONTROL_BOT_TOKEN, APP_URL, SESSION_SECRET
 from database import init_db, get_conn, get_settings, update_settings, get_today_stats
 from security import (
     verify_password,
@@ -21,57 +22,43 @@ from agent.tg_client import get_account_info
 
 init_db()
 
+_BOT_WEBHOOK_SECRET = (
+    hashlib.sha256(f"{CONTROL_BOT_TOKEN}:{SESSION_SECRET}".encode("utf-8")).hexdigest()[:24]
+    if CONTROL_BOT_TOKEN
+    else ""
+)
 
-async def _control_bot_loop():
-    if not CONTROL_BOT_TOKEN:
+
+async def _setup_control_bot():
+    if not CONTROL_BOT_TOKEN or not APP_URL.startswith("https://"):
         return
     api_url = f"https://api.telegram.org/bot{CONTROL_BOT_TOKEN}"
-    offset = 0
-    async with httpx.AsyncClient(timeout=35.0) as client:
-        while True:
-            try:
-                resp = await client.get(
-                    f"{api_url}/getUpdates",
-                    params={"timeout": 25, "offset": offset, "allowed_updates": '["message"]'},
-                )
-                data = resp.json()
-                for upd in data.get("result", []):
-                    offset = upd["update_id"] + 1
-                    msg = upd.get("message") or {}
-                    text = (msg.get("text") or "").strip()
-                    chat_id = (msg.get("chat") or {}).get("id")
-                    if chat_id and text.startswith("/start"):
-                        await client.post(
-                            f"{api_url}/sendMessage",
-                            json={
-                                "chat_id": chat_id,
-                                "text": (
-                                    "👋 <b>Вітаю в GiftKit Agent!</b>\n\n"
-                                    "Твоя особиста панель керування AI-агентом готова до роботи.\n"
-                                    "Натисни кнопку нижче, щоб відкрити Mini App 👇"
-                                ),
-                                "parse_mode": "HTML",
-                                "reply_markup": {
-                                    "inline_keyboard": [[
-                                        {"text": "🚀 Запустити", "web_app": {"url": APP_URL}}
-                                    ]]
-                                },
-                            },
-                        )
-            except asyncio.CancelledError:
-                break
-            except Exception:
-                await asyncio.sleep(5)
+    webhook_url = f"{APP_URL}/api/tg-webhook/{_BOT_WEBHOOK_SECRET}"
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            await client.post(
+                f"{api_url}/setWebhook",
+                json={"url": webhook_url, "allowed_updates": ["message"]},
+            )
+            await client.post(
+                f"{api_url}/setChatMenuButton",
+                json={
+                    "menu_button": {
+                        "type": "web_app",
+                        "text": "🚀 Запустити",
+                        "web_app": {"url": APP_URL},
+                    }
+                },
+            )
+    except Exception:
+        pass
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    bot_task = asyncio.create_task(_control_bot_loop()) if CONTROL_BOT_TOKEN else None
-    try:
-        yield
-    finally:
-        if bot_task:
-            bot_task.cancel()
+    if CONTROL_BOT_TOKEN:
+        asyncio.create_task(_setup_control_bot())
+    yield
 
 
 app = FastAPI(
@@ -115,6 +102,42 @@ def serve_frontend():
 
 @app.get("/health")
 def health():
+    return {"ok": True}
+
+
+@app.post("/api/tg-webhook/{secret}")
+async def tg_webhook(secret: str, request: Request):
+    if not CONTROL_BOT_TOKEN or secret != _BOT_WEBHOOK_SECRET:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    try:
+        upd = await request.json()
+    except Exception:
+        return {"ok": True}
+    msg = upd.get("message") or {}
+    chat_id = (msg.get("chat") or {}).get("id")
+    if chat_id:
+        api_url = f"https://api.telegram.org/bot{CONTROL_BOT_TOKEN}"
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                await client.post(
+                    f"{api_url}/sendMessage",
+                    json={
+                        "chat_id": chat_id,
+                        "text": (
+                            "👋 <b>Вітаю в GiftKit Agent!</b>\n\n"
+                            "Твоя особиста панель керування AI-агентом готова до роботи.\n"
+                            "Натисни кнопку нижче, щоб відкрити Mini App 👇"
+                        ),
+                        "parse_mode": "HTML",
+                        "reply_markup": {
+                            "inline_keyboard": [[
+                                {"text": "🚀 Запустити", "web_app": {"url": APP_URL}}
+                            ]]
+                        },
+                    },
+                )
+        except Exception:
+            pass
     return {"ok": True}
 
 
