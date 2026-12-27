@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>GiftKit Agent</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --blue: #0098EA;
+      --blue-soft: #EBF7FE;
+      --blue-border: #C4E7FC;
+      --white: #FFFFFF;
+      --bg: #F6FAFD;
+      --text: #0E2233;
+      --muted: #5C7488;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent; }
+    .hidden { display: none !important; }
+
+    .login-wrap {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 18px;
+    }
+    .login-card {
+      width: 100%; max-width: 360px; background: var(--white); border: 1px solid var(--blue-border);
+      border-radius: 16px; padding: 26px; box-shadow: 0 8px 28px rgba(0, 152, 234, 0.06);
+    }
+    .brand { font-size: 19px; font-weight: 700; color: var(--blue); letter-spacing: -0.3px; }
+    .sub { font-size: 13px; color: var(--muted); margin: 6px 0 18px; }
+
+    .topbar {
+      background: var(--white); border-bottom: 1px solid var(--blue-border);
+      padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      position: sticky; top: 0; z-index: 10;
+    }
+    .pill {
+      background: var(--blue-soft); color: var(--blue); border: 1px solid var(--blue-border);
+      border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600;
+    }
+    .container { max-width: 1100px; margin: 14px auto; padding: 0 14px 36px; display: grid; gap: 14px; }
+    .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 780px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      .stats-row { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .stat-card {
+      background: var(--white); border: 1px solid var(--blue-border); border-radius: 12px; padding: 12px 14px;
+    }
+    .stat-label { font-size: 11px; color: var(--muted); }
+    .stat-val { font-size: 20px; font-weight: 700; color: var(--blue); margin-top: 4px; }
+
+    .card {
+      background: var(--white); border: 1px solid var(--blue-border); border-radius: 12px; padding: 16px;
+    }
+    .card h3 { margin: 0 0 12px; font-size: 15px; color: var(--blue); font-weight: 700; }
+
+    input, select, textarea {
+      width: 100%; border: 1px solid var(--blue-border); border-radius: 8px;
+      padding: 9px 11px; font-size: 13px; color: var(--text); background: var(--white); outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--blue); }
+    textarea { resize: vertical; min-height: 78px; }
+
+    .row { display: flex; gap: 8px; align-items: center; }
+    .field { margin-bottom: 10px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+
+    button {
+      border: 1px solid var(--blue); background: var(--blue); color: var(--white);
+      border-radius: 8px; padding: 9px 13px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    button.ghost { background: var(--white); color: var(--blue); }
+    button.small { padding: 5px 9px; font-size: 12px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--blue-soft); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 11.5px; }
+    .tag {
+      display: inline-block; padding: 2px 7px; border-radius: 6px;
+      background: var(--blue-soft); color: var(--blue); font-size: 11px; font-weight: 600;
+    }
+    .scroll { max-height: 270px; overflow-y: auto; }
+    .notice { font-size: 12px; color: var(--blue); margin-left: 8px; }
+  </style>
+</head>
+<body>
+  <div id="loginView" class="login-wrap">
+    <div class="login-card">
+      <div class="brand">GiftKit Agent</div>
+      <div class="sub">Міні-додаток керування. Вхід по паролю.</div>
+      <div class="field">
+        <label>URL бекенду (Render / VPS)</label>
+        <input id="apiUrlInput" type="url" placeholder="https://your-backend.onrender.com" />
+      </div>
+      <div class="field">
+        <label>Пароль</label>
+        <input id="pwInput" type="password" placeholder="Введіть пароль" onkeydown="if(event.key==='Enter') doLogin()" />
+      </div>
+      <button style="width:100%" onclick="doLogin()">Увійти</button>
+      <div id="loginErr" style="color: var(--blue); font-size: 12px; margin-top: 10px;"></div>
+    </div>
+  </div>
+
+  <div id="appView" class="hidden">
+    <div class="topbar">
+      <div class="row" style="flex-wrap: wrap;">
+        <div class="brand">GiftKit Agent</div>
+        <span id="statusPill" class="pill">Paused</span>
+        <span id="tgPill" class="pill">TG: ...</span>
+      </div>
+      <div class="row">
+        <button class="ghost small" onclick="runNow()">Сесія зараз</button>
+        <button id="toggleRunBtn" class="small" onclick="toggleRun()">Start</button>
+        <button class="ghost small" onclick="doLogout()">Вийти</button>
+      </div>
+    </div>
+
+    <div class="container">
+      <div class="stats-row">
+        <div class="stat-card"><div class="stat-label">Коментарі</div><div id="stComments" class="stat-val">0 / 25</div></div>
+        <div class="stat-card"><div class="stat-label">Відповіді</div><div id="stReplies" class="stat-val">0 / 25</div></div>
+        <div class="stat-card"><div class="stat-label">Вкиди тем</div><div id="stTopics" class="stat-val">0 / 5</div></div>
+        <div class="stat-card"><div class="stat-label">@GiftKit_app</div><div id="stMentions" class="stat-val">0 / 5</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>Налаштування сесій і стилю</h3>
+          <div class="grid-2">
+            <div class="field"><label>Пауза мін (хв)</label><input id="minPause" type="number" /></div>
+            <div class="field"><label>Пауза макс (хв)</label><input id="maxPause" type="number" /></div>
+            <div class="field"><label>Сон: початок (год)</label><input id="sleepStart" type="number" /></div>
+            <div class="field"><label>Сон: кінець (год)</label><input id="sleepEnd" type="number" /></div>
+            <div class="field"><label>Шанс згадки (%)</label><input id="mentionChance" type="number" /></div>
+            <div class="field"><label>Кулдаун чату (хв)</label><input id="chatCooldown" type="number" /></div>
+            <div class="field"><label>Макс згадок/день</label><input id="maxMentions" type="number" /></div>
+            <div class="field"><label>Макс тем/день</label><input id="maxTopics" type="number" /></div>
+          </div>
+          <div class="field">
+            <label>Системний промпт</label>
+            <textarea id="sysPrompt"></textarea>
+          </div>
+          <div class="row">
+            <button onclick="saveSettings()">Зберегти</button>
+            <span id="saveMsg" class="notice"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Джерела (Чати та канали)</h3>
+          <div class="row" style="margin-bottom: 10px;">
+            <input id="newChat" placeholder="@username або t.me/..." />
+            <select id="newChatKind" style="width: 110px;">
+              <option value="chat">Чат</option>
+              <option value="channel">Канал</option>
+            </select>
+            <button onclick="addChat()">+</button>
+          </div>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Джерело</th><th>Тип</th><th></th></tr></thead>
+              <tbody id="chatsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>Пул тем для вкиду</h3>
+          <div class="row" style="margin-bottom: 10px;">
+            <input id="newTopic" placeholder="Нова тема" />
+            <select id="newTopicCat" style="width: 120px;">
+              <option value="dynamic">Динамічна</option>
+              <option value="evergreen">Вічнозелена</option>
+            </select>
+            <button onclick="addTopic()">+</button>
+          </div>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Тема</th><th>Тип</th><th></th></tr></thead>
+              <tbody id="topicsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Активні діалоги</h3>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Чат</th><th>Відповідь</th><th>Круги</th><th></th></tr></thead>
+              <tbody id="threadsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Живий лог</h3>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Час</th><th>Чат</th><th>Тип</th><th>Повідомлення</th></tr></thead>
+            <tbody id="logsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Ініціалізація Telegram Mini App SDK
+    if (window.Telegram && window.Telegram.WebApp) {
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
+      try {
+        window.Telegram.WebApp.setHeaderColor("#FFFFFF");
+        window.Telegram.WebApp.setBackgroundColor("#F6FAFD");
+      } catch {}
+    }
+
+    // Можеш вписати свій постійний URL бекенду сюди, щоб не вводити при вході:
+    const DEFAULT_API_BASE = "";
+
+    let apiBase = (localStorage.getItem("gk_api_base") || DEFAULT_API_BASE).replace(/\/$/, "");
+    let authToken = sessionStorage.getItem("gk_token") || "";
+    let isRunning = false;
+    let settingsHydrated = false;
+    let pollTimer = null;
+
+    document.getElementById("apiUrlInput").value = apiBase;
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    async function api(path, opts = {}) {
+      const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+      if (authToken) headers["Authorization"] = "Bearer " + authToken;
+      const r = await fetch(apiBase + path, Object.assign({}, opts, { headers }));
+      if (r.status === 401) {
+        showLogin();
+        throw new Error("unauthorized");
+      }
+      if (!r.ok) {
+        let msg = "Помилка запиту";
+        try { const j = await r.json(); if (j.detail) msg = j.detail; } catch {}
+        throw new Error(msg);
+      }
+      return r.json();
+    }
+
+    function showLogin() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      settingsHydrated = false;
+      authToken = "";
+      sessionStorage.removeItem("gk_token");
+      document.getElementById("appView").classList.add("hidden");
+      document.getElementById("loginView").classList.remove("hidden");
+    }
+
+    function showApp() {
+      document.getElementById("loginView").classList.add("hidden");
+      document.getElementById("appView").classList.remove("hidden");
+      loadState();
+      if (!pollTimer) pollTimer = setInterval(loadState, 8000);
+    }
+
+    async function doLogin() {
+      const rawUrl = document.getElementById("apiUrlInput").value.trim().replace(/\/$/, "");
+      const password = document.getElementById("pwInput").value;
+      const errEl = document.getElementById("loginErr");
+      errEl.textContent = "";
+
+      if (!rawUrl) {
+        errEl.textContent = "Вкажіть URL бекенду (Render або VPS)";
+        return;
+      }
+      apiBase = rawUrl;
+      localStorage.setItem("gk_api_base", apiBase);
+
+      try {
+        const res = await api("/api/login", { method: "POST", body: JSON.stringify({ password }) });
+        authToken = res.token;
+        sessionStorage.setItem("gk_token", authToken);
+        document.getElementById("pwInput").value = "";
+        showApp();
+      } catch (e) {
+        errEl.textContent = e.message === "unauthorized" ? "Невірний пароль" : e.message;
+      }
+    }
+
+    function doLogout() {
+      showLogin();
+    }
+
+    async function loadState() {
+      try {
+        const data = await api("/api/state");
+        document.getElementById("statusPill").textContent = data.status;
+        document.getElementById("tgPill").textContent = "TG: " + data.tg_account.label;
+
+        isRunning = !!data.settings.running;
+        document.getElementById("toggleRunBtn").textContent = isRunning ? "Stop" : "Start";
+
+        document.getElementById("stComments").textContent = `${data.today.comments} / ${data.settings.max_comments_day}`;
+        document.getElementById("stReplies").textContent = `${data.today.replies} / ${data.settings.max_replies_day}`;
+        document.getElementById("stTopics").textContent = `${data.today.topics} / ${data.settings.max_topic_starts_day}`;
+        document.getElementById("stMentions").textContent = `${data.today.mentions} / ${data.settings.max_mentions_day}`;
+
+        if (!settingsHydrated) {
+          document.getElementById("minPause").value = data.settings.min_pause_min;
+          document.getElementById("maxPause").value = data.settings.max_pause_min;
+          document.getElementById("sleepStart").value = data.settings.sleep_start_hour;
+          document.getElementById("sleepEnd").value = data.settings.sleep_end_hour;
+          document.getElementById("mentionChance").value = data.settings.mention_chance_pct;
+          document.getElementById("chatCooldown").value = data.settings.chat_cooldown_min;
+          document.getElementById("maxMentions").value = data.settings.max_mentions_day;
+          document.getElementById("maxTopics").value = data.settings.max_topic_starts_day;
+          document.getElementById("sysPrompt").value = data.settings.system_prompt;
+          settingsHydrated = true;
+        }
+
+        document.getElementById("chatsBody").innerHTML = data.chats.map(c => `
+          <tr>
+            <td>${esc(c.username)}</td>
+            <td><span class="tag">${esc(c.kind)}</span></td>
+            <td class="row">
+              <button class="ghost small" onclick="toggleChat(${c.id})">${c.enabled ? "On" : "Off"}</button>
+              <button class="ghost small" onclick="deleteChat(${c.id})">X</button>
+            </td>
+          </tr>`).join("");
+
+        document.getElementById("topicsBody").innerHTML = data.topics.map(t => `
+          <tr>
+            <td>${esc(t.title)}</td>
+            <td><span class="tag">${esc(t.category)}</span></td>
+            <td><button class="ghost small" onclick="deleteTopic(${t.id})">X</button></td>
+          </tr>`).join("");
+
+        document.getElementById("threadsBody").innerHTML = data.threads.map(th => `
+          <tr>
+            <td>${esc(th.chat_username)}</td>
+            <td>${esc(th.bot_last_reply)}</td>
+            <td>${th.turns_used}/${th.max_turns}</td>
+            <td><button class="ghost small" onclick="closeThread(${th.id})">X</button></td>
+          </tr>`).join("");
+
+        document.getElementById("logsBody").innerHTML = data.logs.map(l => {
+          const dt = new Date(l.ts * 1000).toLocaleTimeString();
+          return `<tr>
+            <td>${esc(dt)}</td>
+            <td>${esc(l.chat_username)}</td>
+            <td><span class="tag">${esc(l.kind)}</span></td>
+            <td>${esc(l.outgoing_text || l.incoming_text)}</td>
+          </tr>`;
+        }).join("");
+      } catch {}
+    }
+
+    async function toggleRun() {
+      await api("/api/settings", { method: "POST", body: JSON.stringify({ running: !isRunning }) });
+      loadState();
+    }
+
+    async function runNow() {
+      await api("/api/run-now", { method: "POST" });
+      loadState();
+    }
+
+    async function saveSettings() {
+      await api("/api/settings", {
+        method: "POST",
+        body: JSON.stringify({
+          min_pause_min: Number(document.getElementById("minPause").value),
+          max_pause_min: Number(document.getElementById("maxPause").value),
+          sleep_start_hour: Number(document.getElementById("sleepStart").value),
+          sleep_end_hour: Number(document.getElementById("sleepEnd").value),
+          mention_chance_pct: Number(document.getElementById("mentionChance").value),
+          chat_cooldown_min: Number(document.getElementById("chatCooldown").value),
+          max_mentions_day: Number(document.getElementById("maxMentions").value),
+          max_topic_starts_day: Number(document.getElementById("maxTopics").value),
+          system_prompt: document.getElementById("sysPrompt").value,
+        }),
+      });
+      const el = document.getElementById("saveMsg");
+      el.textContent = "Збережено";
+      setTimeout(() => { el.textContent = ""; }, 2000);
+      loadState();
+    }
+
+    async function addChat() {
+      const username = document.getElementById("newChat").value;
+      const kind = document.getElementById("newChatKind").value;
+      if (!username) return;
+      await api("/api/chats", { method: "POST", body: JSON.stringify({ username, kind }) });
+      document.getElementById("newChat").value = "";
+      loadState();
+    }
+
+    async function toggleChat(id) {
+      await api(`/api/chats/${id}/toggle`, { method: "POST" });
+      loadState();
+    }
+
+    async function deleteChat(id) {
+      await api(`/api/chats/${id}`, { method: "DELETE" });
+      loadState();
+    }
+
+    async function addTopic() {
+      const title = document.getElementById("newTopic").value;
+      const category = document.getElementById("newTopicCat").value;
+      if (!title) return;
+      await api("/api/topics", { method: "POST", body: JSON.stringify({ title, category }) });
+      document.getElementById("newTopic").value = "";
+      loadState();
+    }
+
+    async function deleteTopic(id) {
+      await api(`/api/topics/${id}`, { method: "DELETE" });
+      loadState();
+    }
+
+    async function closeThread(id) {
+      await api(`/api/threads/${id}/close`, { method: "POST" });
+      loadState();
+    }
+
+    if (apiBase && authToken) {
+      api("/api/state").then(() => showApp()).catch(() => showLogin());
+    }
+  </script>
+</body>
+</html>

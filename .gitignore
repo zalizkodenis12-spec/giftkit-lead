@@ -1,0 +1,12 @@
+# Секрети та локальні бази — НІКОЛИ не пушити на GitHub
+.env
+*.session
+*.session-journal
+*.db
+*.db-wal
+*.db-shm
+.secret_key
+__pycache__/
+*.pyc
+venv/
+.venv/
