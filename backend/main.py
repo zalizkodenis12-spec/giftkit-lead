@@ -1,10 +1,12 @@
 import asyncio
+from contextlib import asynccontextmanager
 from pathlib import Path
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from config import ALLOWED_ORIGIN, BOT_USERNAME
+from config import ALLOWED_ORIGIN, BOT_USERNAME, CONTROL_BOT_TOKEN, APP_URL
 from database import init_db, get_conn, get_settings, update_settings, get_today_stats
 from security import (
     verify_password,
@@ -18,7 +20,67 @@ from agent.scheduler import scheduler
 from agent.tg_client import get_account_info
 
 init_db()
-app = FastAPI(title="GiftKit Agent Cloud API", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+async def _control_bot_loop():
+    if not CONTROL_BOT_TOKEN:
+        return
+    api_url = f"https://api.telegram.org/bot{CONTROL_BOT_TOKEN}"
+    offset = 0
+    async with httpx.AsyncClient(timeout=35.0) as client:
+        while True:
+            try:
+                resp = await client.get(
+                    f"{api_url}/getUpdates",
+                    params={"timeout": 25, "offset": offset, "allowed_updates": '["message"]'},
+                )
+                data = resp.json()
+                for upd in data.get("result", []):
+                    offset = upd["update_id"] + 1
+                    msg = upd.get("message") or {}
+                    text = (msg.get("text") or "").strip()
+                    chat_id = (msg.get("chat") or {}).get("id")
+                    if chat_id and text.startswith("/start"):
+                        await client.post(
+                            f"{api_url}/sendMessage",
+                            json={
+                                "chat_id": chat_id,
+                                "text": (
+                                    "👋 <b>Вітаю в GiftKit Agent!</b>\n\n"
+                                    "Твоя особиста панель керування AI-агентом готова до роботи.\n"
+                                    "Натисни кнопку нижче, щоб відкрити Mini App 👇"
+                                ),
+                                "parse_mode": "HTML",
+                                "reply_markup": {
+                                    "inline_keyboard": [[
+                                        {"text": "🚀 Запустити", "web_app": {"url": APP_URL}}
+                                    ]]
+                                },
+                            },
+                        )
+            except asyncio.CancelledError:
+                break
+            except Exception:
+                await asyncio.sleep(5)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    bot_task = asyncio.create_task(_control_bot_loop()) if CONTROL_BOT_TOKEN else None
+    try:
+        yield
+    finally:
+        if bot_task:
+            bot_task.cancel()
+
+
+app = FastAPI(
+    title="GiftKit Agent Cloud API",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+    lifespan=lifespan,
+)
 
 origins = [o.strip() for o in ALLOWED_ORIGIN.split(",") if o.strip()] or ["*"]
 app.add_middleware(

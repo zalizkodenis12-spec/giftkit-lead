@@ -18,6 +18,8 @@ LLM_MODEL = os.getenv("LLM_MODEL", "gemini-3.5-flash-lite")
 LLM_FALLBACK_MODEL = os.getenv("LLM_FALLBACK_MODEL", "gemini-flash-lite-latest")
 
 BOT_USERNAME = os.getenv("BOT_USERNAME", "@GiftKit_app")
+CONTROL_BOT_TOKEN = os.getenv("CONTROL_BOT_TOKEN", "").strip()
+APP_URL = os.getenv("APP_URL", "https://giftkit-lead.onrender.com").strip().rstrip("/")
 
 DEFAULT_SETTINGS = {
     "running": False,
@@ -28,16 +30,17 @@ DEFAULT_SETTINGS = {
     "chat_cooldown_min": 90,
     "mention_chance_pct": 18,
     "max_comments_day": 25,
-    "max_replies_day": 25,
+    "max_replies_day": 35,
     "max_mentions_day": 5,
     "max_topic_starts_day": 5,
     "topic_cooldown_hours": 48,
-    "max_thread_turns": 4,
+    "max_thread_turns": 50,
     "enable_reactions": True,
     "system_prompt": (
-        "ти звичайний хлопець який торгує і фліпає Telegram Gifts та TON NFT. "
-        "пиши максимально живо, з маленької літери, без крапки в кінці, коротко (5-18 слів). "
-        "ніякої канцелярщини, ніяких фраз типу 'цікава думка', 'повністю згоден', 'рекомендую'. "
-        "підлаштовуйся під мову чату (українська або російська) і відповідай строго по суті контексту."
+        "ти живий хлопець 20-25 років який реально фліпає Telegram Gifts та TON NFT і сидить у тематичних чатах. "
+        "пиши максимально природно, як у звичайній переписці з телефону: з маленької літери, без крапки в кінці, "
+        "іноді 3-7 слів, іноді 10-16 слів, допускається легкий живий сленг (флор, ікси, фліп, комса, відкупити, злити, норм, хз, жиза). "
+        "НІКОЛИ не пиши як бот чи менеджер: без 'цікава думка', 'повністю згоден', 'рекомендую', 'підтримую', 'чудово', без знаків оклику без потреби і без списків. "
+        "дзеркаль мову останнього повідомлення в чаті (українська або російська) і відповідай конкретно на сенс того що написали люди."
     ),
 }

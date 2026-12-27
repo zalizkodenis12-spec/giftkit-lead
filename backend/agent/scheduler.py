@@ -50,7 +50,7 @@ class HumanScheduler:
         for th in threads:
             if self._stop_event.is_set():
                 break
-            if now - th["updated_ts"] > 2700 or th["turns_used"] >= th["max_turns"]:
+            if now - th["updated_ts"] > 43200 or th["turns_used"] >= th["max_turns"]:
                 with get_conn() as conn:
                     conn.execute("UPDATE threads SET active = 0 WHERE id = ?", (th["id"],))
                 continue
@@ -97,6 +97,8 @@ class HumanScheduler:
                                    WHERE id = ?""",
                                 (sent_id, reply_msg["text"], out, new_turns, active, int(time.time()), th["id"]),
                             )
+                        if settings.get("enable_reactions") and random.random() < 0.45:
+                            await send_subtle_reaction(th["chat_username"], reply_msg["id"])
                         await asyncio.sleep(random.uniform(25, 65))
             except FloodWaitError as e:
                 wait_s = min(int(e.seconds) + 10, 900)
@@ -280,7 +282,8 @@ class HumanScheduler:
                 continue
 
             await self.run_single_session()
-            wait_min = random.randint(int(settings["min_pause_min"]), int(settings["max_pause_min"]))
+            lo, hi = sorted([max(1, int(settings["min_pause_min"])), max(1, int(settings["max_pause_min"]))])
+            wait_min = random.randint(lo, hi)
             self.next_run_ts = int(time.time()) + wait_min * 60
             self.status_text = f"Resting ({wait_min} хв)"
             try:

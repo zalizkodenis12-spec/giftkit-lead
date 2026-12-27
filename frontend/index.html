@@ -70,10 +70,23 @@
 
     button {
       border: 1px solid var(--blue); background: var(--blue); color: var(--white);
-      border-radius: 8px; padding: 9px 13px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+      border-radius: 10px; padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+      transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
     }
+    button:active { transform: scale(0.97); }
     button.ghost { background: var(--white); color: var(--blue); }
-    button.small { padding: 5px 9px; font-size: 12px; }
+    button.small { padding: 7px 11px; font-size: 12.5px; }
+    button.start-hero {
+      padding: 10px 22px; font-size: 14px; font-weight: 700; border-radius: 12px;
+      background: linear-gradient(135deg, #0098EA, #0077CC); border: none;
+      box-shadow: 0 4px 14px rgba(0, 152, 234, 0.32);
+    }
+    button.start-hero.running {
+      background: linear-gradient(135deg, #E53935, #C62828);
+      box-shadow: 0 4px 14px rgba(229, 57, 53, 0.28);
+    }
+    .pill.warn { background: #FFF4E5; color: #B25E09; border-color: #FFD699; }
+    .pill.ok { background: #E8F8F0; color: #127C47; border-color: #B4E6CB; }
 
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--blue-soft); vertical-align: top; }
@@ -106,14 +119,14 @@
 
   <div id="appView" class="hidden">
     <div class="topbar">
-      <div class="row" style="flex-wrap: wrap;">
+      <div class="row" style="flex-wrap: wrap; gap: 8px;">
         <div class="brand">GiftKit Agent</div>
         <span id="statusPill" class="pill">Paused</span>
         <span id="tgPill" class="pill">TG: ...</span>
       </div>
-      <div class="row">
-        <button class="ghost small" onclick="runNow()">Сесія зараз</button>
-        <button id="toggleRunBtn" class="small" onclick="toggleRun()">Start</button>
+      <div class="row" style="flex-wrap: wrap; gap: 8px;">
+        <button id="toggleRunBtn" class="start-hero" onclick="toggleRun()">▶ Запустити</button>
+        <button class="ghost small" onclick="runNow()">⚡ Тест сесія</button>
         <button class="ghost small" onclick="doLogout()">Вийти</button>
       </div>
     </div>
@@ -308,10 +321,14 @@
       try {
         const data = await api("/api/state");
         document.getElementById("statusPill").textContent = data.status;
-        document.getElementById("tgPill").textContent = "TG: " + data.tg_account.label;
+        const tgPill = document.getElementById("tgPill");
+        tgPill.textContent = "TG: " + data.tg_account.label;
+        tgPill.className = "pill " + (data.tg_account.connected ? "ok" : "warn");
 
         isRunning = !!data.settings.running;
-        document.getElementById("toggleRunBtn").textContent = isRunning ? "Stop" : "Start";
+        const runBtn = document.getElementById("toggleRunBtn");
+        runBtn.textContent = isRunning ? "⏹ Зупинити" : "▶ Запустити";
+        runBtn.className = isRunning ? "start-hero running" : "start-hero";
 
         document.getElementById("stComments").textContent = `${data.today.comments} / ${data.settings.max_comments_day}`;
         document.getElementById("stReplies").textContent = `${data.today.replies} / ${data.settings.max_replies_day}`;
