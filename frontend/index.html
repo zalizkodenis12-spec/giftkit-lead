@@ -223,8 +223,11 @@
 
     // Можеш вписати свій постійний URL бекенду сюди, щоб не вводити при вході:
     const DEFAULT_API_BASE = "";
+    const autoOrigin = (!location.hostname.endsWith("vercel.app") && location.protocol.startsWith("http"))
+      ? location.origin
+      : "";
 
-    let apiBase = (localStorage.getItem("gk_api_base") || DEFAULT_API_BASE).replace(/\/$/, "");
+    let apiBase = (localStorage.getItem("gk_api_base") || DEFAULT_API_BASE || autoOrigin).replace(/\/$/, "");
     let authToken = sessionStorage.getItem("gk_token") || "";
     let isRunning = false;
     let settingsHydrated = false;

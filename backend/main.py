@@ -1,6 +1,8 @@
 import asyncio
+from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from config import ALLOWED_ORIGIN, BOT_USERNAME
 from database import init_db, get_conn, get_settings, update_settings, get_today_stats
@@ -28,14 +30,25 @@ app.add_middleware(
 )
 
 
+FRONTEND_INDEX = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
+
+
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
     if request.url.path.startswith("/api/"):
+        response.headers["X-Frame-Options"] = "DENY"
         response.headers["Cache-Control"] = "no-store"
     return response
+
+
+@app.get("/")
+def serve_frontend():
+    if FRONTEND_INDEX.is_file():
+        return FileResponse(FRONTEND_INDEX, media_type="text/html")
+    return {"ok": True}
 
 
 @app.get("/health")
