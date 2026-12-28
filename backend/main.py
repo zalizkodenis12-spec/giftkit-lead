@@ -1,9 +1,10 @@
 import asyncio
 import hashlib
 import hmac
+import json
+import urllib.request
 from contextlib import asynccontextmanager
 from pathlib import Path
-import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -30,29 +31,42 @@ _BOT_WEBHOOK_SECRET = (
 )
 
 
+def _tg_bot_post_sync(method: str, payload: dict):
+    if not CONTROL_BOT_TOKEN:
+        return
+    url = f"https://api.telegram.org/bot{CONTROL_BOT_TOKEN}/{method}"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        resp.read()
+
+
+async def _tg_bot_post(method: str, payload: dict):
+    try:
+        await asyncio.to_thread(_tg_bot_post_sync, method, payload)
+    except Exception:
+        pass
+
+
 async def _setup_control_bot():
     if not CONTROL_BOT_TOKEN or not APP_URL.startswith("https://"):
         return
-    api_url = f"https://api.telegram.org/bot{CONTROL_BOT_TOKEN}"
     webhook_url = f"{APP_URL}/api/tg-webhook/{_BOT_WEBHOOK_SECRET}"
-    try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            await client.post(
-                f"{api_url}/setWebhook",
-                json={"url": webhook_url, "allowed_updates": ["message"]},
-            )
-            await client.post(
-                f"{api_url}/setChatMenuButton",
-                json={
-                    "menu_button": {
-                        "type": "web_app",
-                        "text": "🚀 Запустити",
-                        "web_app": {"url": APP_URL},
-                    }
-                },
-            )
-    except Exception:
-        pass
+    await _tg_bot_post("setWebhook", {"url": webhook_url, "allowed_updates": ["message"]})
+    await _tg_bot_post(
+        "setChatMenuButton",
+        {
+            "menu_button": {
+                "type": "web_app",
+                "text": "🚀 Запустити",
+                "web_app": {"url": APP_URL},
+            }
+        },
+    )
 
 
 @asynccontextmanager
@@ -128,28 +142,23 @@ async def tg_webhook(secret: str, request: Request):
     msg = upd.get("message") or {}
     chat_id = (msg.get("chat") or {}).get("id")
     if chat_id:
-        api_url = f"https://api.telegram.org/bot{CONTROL_BOT_TOKEN}"
-        try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                await client.post(
-                    f"{api_url}/sendMessage",
-                    json={
-                        "chat_id": chat_id,
-                        "text": (
-                            "👋 <b>Вітаю в GiftKit Agent!</b>\n\n"
-                            "Твоя особиста панель керування AI-агентом готова до роботи.\n"
-                            "Натисни кнопку нижче, щоб відкрити Mini App 👇"
-                        ),
-                        "parse_mode": "HTML",
-                        "reply_markup": {
-                            "inline_keyboard": [[
-                                {"text": "🚀 Запустити", "web_app": {"url": APP_URL}}
-                            ]]
-                        },
-                    },
-                )
-        except Exception:
-            pass
+        await _tg_bot_post(
+            "sendMessage",
+            {
+                "chat_id": chat_id,
+                "text": (
+                    "👋 <b>Вітаю в GiftKit Agent!</b>\n\n"
+                    "Твоя особиста панель керування AI-агентом готова до роботи.\n"
+                    "Натисни кнопку нижче, щоб відкрити Mini App 👇"
+                ),
+                "parse_mode": "HTML",
+                "reply_markup": {
+                    "inline_keyboard": [[
+                        {"text": "🚀 Запустити", "web_app": {"url": APP_URL}}
+                    ]]
+                },
+            },
+        )
     return {"ok": True}
 
 
