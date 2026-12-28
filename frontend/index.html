@@ -119,24 +119,16 @@
 
   <div id="appView" class="hidden">
     <div class="topbar">
-      <div class="row" style="flex-wrap: wrap; gap: 8px;">
-        <div class="brand">GiftKit Agent</div>
-        <span id="statusPill" class="pill">Paused</span>
-        <span id="tgPill" class="pill">TG: ...</span>
-      </div>
-      <div class="row" style="flex-wrap: wrap; gap: 8px;">
-        <button id="toggleRunBtn" class="start-hero" onclick="toggleRun()">▶ Запустити</button>
-        <button class="ghost small" onclick="runNow()">⚡ Тест сесія</button>
-        <button class="ghost small" onclick="doLogout()">Вийти</button>
-      </div>
+      <div class="brand">GiftKit Agent</div>
+      <button id="toggleRunBtn" class="start-hero" onclick="toggleRun()">▶ Запустити</button>
     </div>
 
     <div class="container">
       <div class="stats-row">
         <div class="stat-card"><div class="stat-label">Коментарі</div><div id="stComments" class="stat-val">0 / 25</div></div>
-        <div class="stat-card"><div class="stat-label">Відповіді</div><div id="stReplies" class="stat-val">0 / 25</div></div>
+        <div class="stat-card"><div class="stat-label">Відповіді</div><div id="stReplies" class="stat-val">0 / 35</div></div>
         <div class="stat-card"><div class="stat-label">Вкиди тем</div><div id="stTopics" class="stat-val">0 / 5</div></div>
-        <div class="stat-card"><div class="stat-label">@GiftKit_app</div><div id="stMentions" class="stat-val">0 / 5</div></div>
+        <div class="stat-card"><div id="stMentionsLabel" class="stat-label">@GiftKit_app</div><div id="stMentions" class="stat-val">0 / 5</div></div>
       </div>
 
       <div class="grid-2">
@@ -149,6 +141,8 @@
             <div class="field"><label>Сон: кінець (год)</label><input id="sleepEnd" type="number" /></div>
             <div class="field"><label>Шанс згадки (%)</label><input id="mentionChance" type="number" /></div>
             <div class="field"><label>Кулдаун чату (хв)</label><input id="chatCooldown" type="number" /></div>
+            <div class="field"><label>Макс коментів/день</label><input id="maxComments" type="number" /></div>
+            <div class="field"><label>Макс відповідей/день</label><input id="maxReplies" type="number" /></div>
             <div class="field"><label>Макс згадок/день</label><input id="maxMentions" type="number" /></div>
             <div class="field"><label>Макс тем/день</label><input id="maxTopics" type="number" /></div>
           </div>
@@ -320,10 +314,9 @@
     async function loadState() {
       try {
         const data = await api("/api/state");
-        document.getElementById("statusPill").textContent = data.status;
-        const tgPill = document.getElementById("tgPill");
-        tgPill.textContent = "TG: " + data.tg_account.label;
-        tgPill.className = "pill " + (data.tg_account.connected ? "ok" : "warn");
+        if (data.bot_username) {
+          document.getElementById("stMentionsLabel").textContent = data.bot_username;
+        }
 
         isRunning = !!data.settings.running;
         const runBtn = document.getElementById("toggleRunBtn");
@@ -342,6 +335,8 @@
           document.getElementById("sleepEnd").value = data.settings.sleep_end_hour;
           document.getElementById("mentionChance").value = data.settings.mention_chance_pct;
           document.getElementById("chatCooldown").value = data.settings.chat_cooldown_min;
+          document.getElementById("maxComments").value = data.settings.max_comments_day;
+          document.getElementById("maxReplies").value = data.settings.max_replies_day;
           document.getElementById("maxMentions").value = data.settings.max_mentions_day;
           document.getElementById("maxTopics").value = data.settings.max_topic_starts_day;
           document.getElementById("sysPrompt").value = data.settings.system_prompt;
@@ -405,6 +400,8 @@
           sleep_end_hour: Number(document.getElementById("sleepEnd").value),
           mention_chance_pct: Number(document.getElementById("mentionChance").value),
           chat_cooldown_min: Number(document.getElementById("chatCooldown").value),
+          max_comments_day: Number(document.getElementById("maxComments").value),
+          max_replies_day: Number(document.getElementById("maxReplies").value),
           max_mentions_day: Number(document.getElementById("maxMentions").value),
           max_topic_starts_day: Number(document.getElementById("maxTopics").value),
           system_prompt: document.getElementById("sysPrompt").value,

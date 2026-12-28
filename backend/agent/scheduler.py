@@ -125,11 +125,15 @@ class HumanScheduler:
             now = int(time.time())
             chat_cd = int(settings["chat_cooldown_min"]) * 60
             with get_conn() as conn:
+                total_enabled = conn.execute("SELECT COUNT(*) FROM chats WHERE enabled = 1").fetchone()[0]
                 sources = conn.execute(
                     "SELECT * FROM chats WHERE enabled = 1 AND last_used_ts < ?",
                     (now - chat_cd,),
                 ).fetchall()
 
+            if total_enabled == 0:
+                self.status_text = "Додай чати в Джерела"
+                return
             if not sources:
                 self.status_text = "Cooldown (чати опрацьовані)"
                 return

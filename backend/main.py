@@ -73,7 +73,10 @@ async def _setup_control_bot():
 async def lifespan(_app: FastAPI):
     if CONTROL_BOT_TOKEN:
         asyncio.create_task(_setup_control_bot())
+    if get_settings().get("running"):
+        scheduler.start()
     yield
+    scheduler.stop()
 
 
 app = FastAPI(
@@ -125,6 +128,8 @@ async def cron_tick(key: str = ""):
     if not key or not hmac.compare_digest(key, SESSION_SECRET):
         raise HTTPException(status_code=403, detail="Forbidden")
     settings = get_settings()
+    if not settings.get("running"):
+        return {"ok": True, "skipped": "paused"}
     if scheduler._in_sleep_window(settings):
         return {"ok": True, "skipped": "sleep_window"}
     asyncio.create_task(scheduler.run_single_session())
@@ -231,10 +236,19 @@ class ChatIn(BaseModel):
 @app.post("/api/chats")
 def add_chat(body: ChatIn, request: Request):
     require_auth(request)
-    u = body.username.strip().replace("https://t.me/", "").replace("t.me/", "").strip("/")
+    u = (
+        body.username.strip()
+        .replace("https://t.me/s/", "")
+        .replace("http://t.me/s/", "")
+        .replace("https://t.me/", "")
+        .replace("http://t.me/", "")
+        .replace("t.me/", "")
+        .split("?")[0]
+        .strip("/")
+    )
     if not u:
         raise HTTPException(status_code=400, detail="Empty username")
-    if not u.startswith("@"):
+    if not u.startswith("@") and not u.startswith("+"):
         u = "@" + u
     kind = "channel" if body.kind == "channel" else "chat"
     with get_conn() as conn:
