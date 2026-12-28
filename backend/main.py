@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import hmac
 from contextlib import asynccontextmanager
 from pathlib import Path
 import httpx
@@ -103,6 +104,17 @@ def serve_frontend():
 @app.get("/health")
 def health():
     return {"ok": True}
+
+
+@app.get("/api/cron-tick")
+async def cron_tick(key: str = ""):
+    if not key or not hmac.compare_digest(key, SESSION_SECRET):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    settings = get_settings()
+    if scheduler._in_sleep_window(settings):
+        return {"ok": True, "skipped": "sleep_window"}
+    asyncio.create_task(scheduler.run_single_session())
+    return {"ok": True, "started": True}
 
 
 @app.post("/api/tg-webhook/{secret}")

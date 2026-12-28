@@ -3,7 +3,7 @@ import hmac
 import time
 from collections import defaultdict
 from fastapi import HTTPException, Request
-from config import ADMIN_PASSWORD, SESSION_SECRET, LLM_API_KEY, TG_API_HASH, TG_STRING_SESSION
+from config import ADMIN_PASSWORD, SESSION_SECRET, LLM_API_KEY, TG_API_HASH, TG_STRING_SESSION, CONTROL_BOT_TOKEN
 
 SESSION_TTL_SEC = 12 * 3600
 MAX_LOGIN_ATTEMPTS = 5
@@ -77,7 +77,7 @@ def sanitize_error(err: Exception) -> str:
     for marker in ("sk-", "AQ.", "AIza", "Bearer ", "api_key", "key="):
         if marker in msg:
             return "API error (details masked)"
-    for secret in (LLM_API_KEY, TG_API_HASH, TG_STRING_SESSION, SESSION_SECRET, ADMIN_PASSWORD):
+    for secret in (LLM_API_KEY, TG_API_HASH, TG_STRING_SESSION, SESSION_SECRET, ADMIN_PASSWORD, CONTROL_BOT_TOKEN):
         if secret and len(secret) >= 6 and secret in msg:
             return "API error (details masked)"
     return msg[:220]
